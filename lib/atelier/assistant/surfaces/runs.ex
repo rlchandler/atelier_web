@@ -124,9 +124,16 @@ defmodule Atelier.Assistant.Surfaces.Runs do
          {:ok, assertions} <-
            Atelier.Assistant.Surfaces.Case.validate(List.wrap(args["assertions"])),
          {:ok, test_case} <-
-           Atelier.Tests.promote_run(run, %{"name" => args["name"], "assertions" => assertions}) do
+           Atelier.Tests.promote_run(
+             run,
+             %{"name" => args["name"], "assertions" => assertions},
+             env[:actor]
+           ) do
       {:ok, "made the case #{test_case.name} from run #{run.seq}", reload: true}
     else
+      {:error, :forbidden} ->
+        {:error, "making a case needs the draft permission"}
+
       {:error, %Ecto.Changeset{} = changeset} ->
         {:error, Atelier.Errors.sentence(changeset)}
 
@@ -138,9 +145,14 @@ defmodule Atelier.Assistant.Surfaces.Runs do
   defp rate(args, env) do
     with %Run{} = run <- find(env, args["seq"]) || {:error, "no run ##{args["seq"]} on screen"},
          {:ok, _} <-
-           Atelier.Runs.review(run, %{rating: parse_int(args["rating"]), notes: args["notes"]}) do
+           Atelier.Runs.review(
+             run,
+             %{rating: parse_int(args["rating"]), notes: args["notes"]},
+             env[:actor]
+           ) do
       {:ok, "rated run #{run.seq}", reload: true}
     else
+      {:error, :forbidden} -> {:error, "rating a run needs the draft permission"}
       {:error, %Ecto.Changeset{}} -> {:error, "a rating is 1 to 5"}
       {:error, why} -> {:error, why}
     end

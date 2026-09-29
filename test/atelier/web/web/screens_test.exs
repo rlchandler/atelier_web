@@ -299,7 +299,10 @@ defmodule Atelier.Web.ScreensTest do
 
     test "selecting a tool with no implementation says it cannot be published", %{conn: conn} do
       {:ok, _} =
-        Atelier.upsert_tool(%{name: "not_written_yet", input_schema: %{"type" => "object"}})
+        Atelier.upsert_tool(
+          %{name: "not_written_yet", input_schema: %{"type" => "object"}},
+          Atelier.Test.author()
+        )
 
       {:ok, view, _html} = live(conn, "/atelier/agents/conversation/draft")
       view |> element("button[phx-value-which=tools]") |> render_click()
@@ -380,11 +383,14 @@ defmodule Atelier.Web.ScreensTest do
       agent = Atelier.agent("conversation")
 
       {:ok, _fixture} =
-        Atelier.create_fixture(%{
-          agent_id: agent.id,
-          name: "asks about deploys",
-          input: %{"messages" => [%{"role" => "user", "content" => "how?"}]}
-        })
+        Atelier.create_fixture(
+          %{
+            agent_id: agent.id,
+            name: "asks about deploys",
+            input: %{"messages" => [%{"role" => "user", "content" => "how?"}]}
+          },
+          Atelier.Test.author()
+        )
 
       {:ok, view, _html} = live(conn, "/atelier/agents/conversation/fixtures")
 
@@ -407,7 +413,7 @@ defmodule Atelier.Web.ScreensTest do
            conn: conn
          } do
       {trace, event} = captured_interaction(%{trace: %{kind: "chat", agent_key: "conversation"}})
-      {:ok, fixture} = Atelier.fixture_from_trace(trace, event)
+      {:ok, fixture} = Atelier.fixture_from_trace(trace, event, Atelier.Test.author())
       agent = Atelier.agent("conversation")
 
       # The hand-off: the dialog is open on this fixture, against the working copy.
@@ -470,11 +476,14 @@ defmodule Atelier.Web.ScreensTest do
       agent = Atelier.agent("infra_build:cost-estimator")
 
       {:ok, _fixture} =
-        Atelier.create_fixture(%{
-          agent_id: agent.id,
-          name: "asks for a cost",
-          input: %{"messages" => [%{"role" => "user", "content" => "how much?"}]}
-        })
+        Atelier.create_fixture(
+          %{
+            agent_id: agent.id,
+            name: "asks for a cost",
+            input: %{"messages" => [%{"role" => "user", "content" => "how much?"}]}
+          },
+          Atelier.Test.author()
+        )
 
       {:ok, view, _html} = live(conn, "/atelier/agents/infra_build%3Acost-estimator/fixtures")
       view |> element("button[phx-click=run_fixture]") |> render_click()
@@ -504,11 +513,14 @@ defmodule Atelier.Web.ScreensTest do
       agent = Atelier.agent("conversation")
 
       {:ok, fixture} =
-        Atelier.create_fixture(%{
-          agent_id: agent.id,
-          name: "asks about deploys",
-          input: %{"messages" => [%{"role" => "user", "content" => "how?"}]}
-        })
+        Atelier.create_fixture(
+          %{
+            agent_id: agent.id,
+            name: "asks about deploys",
+            input: %{"messages" => [%{"role" => "user", "content" => "how?"}]}
+          },
+          Atelier.Test.author()
+        )
 
       {:ok, view, html} =
         live(conn, "/atelier/agents/conversation/fixtures/#{fixture.id}/edit")
@@ -534,21 +546,27 @@ defmodule Atelier.Web.ScreensTest do
       agent = Atelier.agent("conversation")
 
       {:ok, fixture} =
-        Atelier.create_fixture(%{
-          agent_id: agent.id,
-          name: "asks about deploys",
-          input: %{"messages" => [%{"role" => "user", "content" => "how?"}]}
-        })
+        Atelier.create_fixture(
+          %{
+            agent_id: agent.id,
+            name: "asks about deploys",
+            input: %{"messages" => [%{"role" => "user", "content" => "how?"}]}
+          },
+          Atelier.Test.author()
+        )
 
       {:ok, _case} =
-        Atelier.create_test_case(%{
-          agent_id: agent.id,
-          name: "says how",
-          fixture_id: fixture.id,
-          assertions: [
-            %{"tier" => "textual", "kind" => "contains", "config" => %{"text" => "how"}}
-          ]
-        })
+        Atelier.create_test_case(
+          %{
+            agent_id: agent.id,
+            name: "says how",
+            fixture_id: fixture.id,
+            assertions: [
+              %{"tier" => "textual", "kind" => "contains", "config" => %{"text" => "how"}}
+            ]
+          },
+          Atelier.Test.author()
+        )
 
       {:ok, view, _html} = live(conn, "/atelier/agents/conversation/fixtures")
       html = view |> element("button[phx-click=delete_fixture]") |> render_click()
@@ -574,11 +592,14 @@ defmodule Atelier.Web.ScreensTest do
       agent = Atelier.agent("conversation")
 
       {:ok, _fixture} =
-        Atelier.create_fixture(%{
-          agent_id: agent.id,
-          name: "asks about deploys",
-          input: %{"messages" => [%{"role" => "user", "content" => "how?"}]}
-        })
+        Atelier.create_fixture(
+          %{
+            agent_id: agent.id,
+            name: "asks about deploys",
+            input: %{"messages" => [%{"role" => "user", "content" => "how?"}]}
+          },
+          Atelier.Test.author()
+        )
 
       {:ok, fixtures, _html} = live(conn, "/atelier/agents/conversation/fixtures")
       run_first_fixture(fixtures)
@@ -710,11 +731,17 @@ defmodule Atelier.Web.ScreensTest do
 
     test "offers a scaffold for a contract nothing implements", %{conn: conn} do
       {:ok, contract} =
-        Atelier.upsert_tool(%{
-          name: "not_written_yet",
-          description: "Nobody has written this.",
-          input_schema: %{"type" => "object", "properties" => %{"path" => %{"type" => "string"}}}
-        })
+        Atelier.upsert_tool(
+          %{
+            name: "not_written_yet",
+            description: "Nobody has written this.",
+            input_schema: %{
+              "type" => "object",
+              "properties" => %{"path" => %{"type" => "string"}}
+            }
+          },
+          Atelier.Test.author()
+        )
 
       {:ok, _live, html} = live(conn, "/atelier/agents/tools/#{contract.name}")
 
@@ -911,10 +938,14 @@ defmodule Atelier.Web.ScreensTest do
 
     test "a tool fixture runs on its own and can be promoted to a case", %{conn: conn} do
       {:ok, fixture} =
-        Atelier.create_fixture(Atelier.Subject.tool("code_scan"), %{
-          name: "a real path",
-          input: %{"arguments" => %{"path" => "/tmp/repo"}}
-        })
+        Atelier.create_fixture(
+          Atelier.Subject.tool("code_scan"),
+          %{
+            name: "a real path",
+            input: %{"arguments" => %{"path" => "/tmp/repo"}}
+          },
+          Atelier.Test.author()
+        )
 
       {:ok, view, _html} = live(conn, "/atelier/agents/tools/code_scan/fixtures")
       html = view |> element("button[phx-click=run_fixture]") |> render_click()
@@ -1049,11 +1080,14 @@ defmodule Atelier.Web.ScreensTest do
       agent = Atelier.agent("conversation")
 
       {:ok, fixture} =
-        Atelier.create_fixture(%{
-          agent_id: agent.id,
-          name: "asks about deploys",
-          input: %{"messages" => [%{"role" => "user", "content" => "how?"}]}
-        })
+        Atelier.create_fixture(
+          %{
+            agent_id: agent.id,
+            name: "asks about deploys",
+            input: %{"messages" => [%{"role" => "user", "content" => "how?"}]}
+          },
+          Atelier.Test.author()
+        )
 
       %{agent: agent, fixture: fixture, conn: conn}
     end
@@ -1107,15 +1141,18 @@ defmodule Atelier.Web.ScreensTest do
       fixture: fixture
     } do
       {:ok, test_case} =
-        Atelier.create_test_case(%{
-          agent_id: agent.id,
-          name: "says how",
-          fixture_id: fixture.id,
-          assertions: [
-            %{"tier" => "textual", "kind" => "contains", "config" => %{"text" => "how"}},
-            %{"tier" => "structural", "kind" => "no_error", "config" => %{}}
-          ]
-        })
+        Atelier.create_test_case(
+          %{
+            agent_id: agent.id,
+            name: "says how",
+            fixture_id: fixture.id,
+            assertions: [
+              %{"tier" => "textual", "kind" => "contains", "config" => %{"text" => "how"}},
+              %{"tier" => "structural", "kind" => "no_error", "config" => %{}}
+            ]
+          },
+          Atelier.Test.author()
+        )
 
       {:ok, view, html} =
         live(conn, "/atelier/agents/conversation/cases/#{test_case.id}/edit")
@@ -1180,14 +1217,17 @@ defmodule Atelier.Web.ScreensTest do
     } do
       for name <- ["one", "two"] do
         {:ok, _} =
-          Atelier.create_test_case(%{
-            agent_id: agent.id,
-            name: name,
-            fixture_id: fixture.id,
-            assertions: [
-              %{"tier" => "textual", "kind" => "contains", "config" => %{"text" => "stub"}}
-            ]
-          })
+          Atelier.create_test_case(
+            %{
+              agent_id: agent.id,
+              name: name,
+              fixture_id: fixture.id,
+              assertions: [
+                %{"tier" => "textual", "kind" => "contains", "config" => %{"text" => "stub"}}
+              ]
+            },
+            Atelier.Test.author()
+          )
       end
 
       [one, _two] = Atelier.test_cases(agent.id)
@@ -1217,14 +1257,17 @@ defmodule Atelier.Web.ScreensTest do
       fixture: fixture
     } do
       {:ok, test_case} =
-        Atelier.create_test_case(%{
-          agent_id: agent.id,
-          name: "flaky",
-          fixture_id: fixture.id,
-          assertions: [
-            %{"tier" => "textual", "kind" => "contains", "config" => %{"text" => "stub"}}
-          ]
-        })
+        Atelier.create_test_case(
+          %{
+            agent_id: agent.id,
+            name: "flaky",
+            fixture_id: fixture.id,
+            assertions: [
+              %{"tier" => "textual", "kind" => "contains", "config" => %{"text" => "stub"}}
+            ]
+          },
+          Atelier.Test.author()
+        )
 
       {:ok, view, _html} = live(conn, "/atelier/agents/conversation/cases")
 
@@ -1259,14 +1302,17 @@ defmodule Atelier.Web.ScreensTest do
       fixture: fixture
     } do
       {:ok, _} =
-        Atelier.create_test_case(%{
-          agent_id: agent.id,
-          name: "mentions something absent",
-          fixture_id: fixture.id,
-          assertions: [
-            %{"tier" => "textual", "kind" => "contains", "config" => %{"text" => "absent"}}
-          ]
-        })
+        Atelier.create_test_case(
+          %{
+            agent_id: agent.id,
+            name: "mentions something absent",
+            fixture_id: fixture.id,
+            assertions: [
+              %{"tier" => "textual", "kind" => "contains", "config" => %{"text" => "absent"}}
+            ]
+          },
+          Atelier.Test.author()
+        )
 
       {:ok, view, _html} = live(conn, "/atelier/agents/conversation/draft")
       html = view |> element("button[phx-click=open_run_tests]") |> render_click()
@@ -1286,15 +1332,18 @@ defmodule Atelier.Web.ScreensTest do
       fixture: fixture
     } do
       {:ok, _} =
-        Atelier.create_test_case(%{
-          agent_id: agent.id,
-          name: "must mention absent",
-          fixture_id: fixture.id,
-          required: true,
-          assertions: [
-            %{"tier" => "textual", "kind" => "contains", "config" => %{"text" => "absent"}}
-          ]
-        })
+        Atelier.create_test_case(
+          %{
+            agent_id: agent.id,
+            name: "must mention absent",
+            fixture_id: fixture.id,
+            required: true,
+            assertions: [
+              %{"tier" => "textual", "kind" => "contains", "config" => %{"text" => "absent"}}
+            ]
+          },
+          Atelier.Test.author()
+        )
 
       {:ok, view, _html} = live(conn, "/atelier/agents/conversation/draft")
       view |> element("button[phx-click=open_run_tests]") |> render_click()
@@ -1333,14 +1382,17 @@ defmodule Atelier.Web.ScreensTest do
       fixture: fixture
     } do
       {:ok, _} =
-        Atelier.create_test_case(%{
-          agent_id: agent.id,
-          name: "says stub",
-          fixture_id: fixture.id,
-          assertions: [
-            %{"tier" => "textual", "kind" => "contains", "config" => %{"text" => "stub"}}
-          ]
-        })
+        Atelier.create_test_case(
+          %{
+            agent_id: agent.id,
+            name: "says stub",
+            fixture_id: fixture.id,
+            assertions: [
+              %{"tier" => "textual", "kind" => "contains", "config" => %{"text" => "stub"}}
+            ]
+          },
+          Atelier.Test.author()
+        )
 
       {:ok, view, _html} = live(conn, "/atelier/agents/conversation")
       html = view |> element("button[phx-click=open_run_tests]") |> render_click()
@@ -1991,48 +2043,51 @@ defmodule Atelier.Web.ScreensTest do
       agent = Atelier.agent("infra_build:cost-estimator")
 
       {:ok, fixture} =
-        Atelier.create_fixture(%{
-          agent_id: agent.id,
-          name: "captured",
-          source: "trace",
-          input: %{
-            "messages" => [
-              %{
-                "role" => "user",
-                "status" => "complete",
-                "content" => [%{"type" => "text", "content" => "estimate it"}]
-              },
-              %{
-                "role" => "assistant",
-                "status" => "complete",
-                "content" => [],
-                "tool_calls" => [
-                  %{
-                    "call_id" => "call-1",
-                    "name" => "run_infracost",
-                    "type" => "function",
-                    "status" => "complete",
-                    "display_text" => "Run infracost",
-                    "arguments" => %{"path" => "/tmp/x"}
-                  }
-                ]
-              },
-              %{
-                "role" => "tool",
-                "content" => nil,
-                "tool_results" => [
-                  %{
-                    "tool_call_id" => "call-1",
-                    "name" => "run_infracost",
-                    "type" => "function",
-                    "is_error" => false,
-                    "content" => [%{"type" => "text", "content" => "120 USD"}]
-                  }
-                ]
-              }
-            ]
-          }
-        })
+        Atelier.create_fixture(
+          %{
+            agent_id: agent.id,
+            name: "captured",
+            source: "trace",
+            input: %{
+              "messages" => [
+                %{
+                  "role" => "user",
+                  "status" => "complete",
+                  "content" => [%{"type" => "text", "content" => "estimate it"}]
+                },
+                %{
+                  "role" => "assistant",
+                  "status" => "complete",
+                  "content" => [],
+                  "tool_calls" => [
+                    %{
+                      "call_id" => "call-1",
+                      "name" => "run_infracost",
+                      "type" => "function",
+                      "status" => "complete",
+                      "display_text" => "Run infracost",
+                      "arguments" => %{"path" => "/tmp/x"}
+                    }
+                  ]
+                },
+                %{
+                  "role" => "tool",
+                  "content" => nil,
+                  "tool_results" => [
+                    %{
+                      "tool_call_id" => "call-1",
+                      "name" => "run_infracost",
+                      "type" => "function",
+                      "is_error" => false,
+                      "content" => [%{"type" => "text", "content" => "120 USD"}]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          Atelier.Test.author()
+        )
 
       {:ok, view, html} =
         live(conn, "/atelier/agents/infra_build%3Acost-estimator/fixtures/#{fixture.id}/edit")
@@ -2263,11 +2318,14 @@ defmodule Atelier.Web.ScreensTest do
       # match" about code that does not exist sends the reader looking for a bug
       # instead of writing the tool.
       {:ok, _} =
-        Atelier.upsert_tool(%{
-          name: "not_written_yet",
-          inputs: [%{"name" => "path", "type" => "string", "required" => true}],
-          output: %{"type" => "string", "description" => "Something."}
-        })
+        Atelier.upsert_tool(
+          %{
+            name: "not_written_yet",
+            inputs: [%{"name" => "path", "type" => "string", "required" => true}],
+            output: %{"type" => "string", "description" => "Something."}
+          },
+          Atelier.Test.author()
+        )
 
       {:ok, _live, html} = live(conn, "/atelier/agents/tools/not_written_yet")
 
@@ -2438,11 +2496,14 @@ defmodule Atelier.Web.ScreensTest do
       agent = Atelier.agent("conversation")
 
       {:ok, _fixture} =
-        Atelier.create_fixture(%{
-          agent_id: agent.id,
-          name: "asks about deploys",
-          input: %{"messages" => [%{"role" => "user", "content" => "how?"}]}
-        })
+        Atelier.create_fixture(
+          %{
+            agent_id: agent.id,
+            name: "asks about deploys",
+            input: %{"messages" => [%{"role" => "user", "content" => "how?"}]}
+          },
+          Atelier.Test.author()
+        )
 
       %{conn: conn, agent: agent}
     end
