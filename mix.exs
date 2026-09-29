@@ -2,6 +2,7 @@ defmodule AtelierWeb.MixProject do
   use Mix.Project
 
   @version "0.1.0-dev"
+  @source_url "https://github.com/rlchandler/atelier_web"
   @description "The builder: the screens where a prompt is edited, tested, " <>
                  "reviewed and published, mounted into a host's own router."
 
@@ -13,16 +14,14 @@ defmodule AtelierWeb.MixProject do
       compilers: [:phoenix_live_view] ++ Mix.compilers(),
       elixirc_paths: elixirc_paths(Mix.env()),
       elixirc_options: [warnings_as_errors: true],
-      build_path: "../../_build",
-      config_path: "../../config/config.exs",
-      deps_path: "../../deps",
-      lockfile: "../../mix.lock",
       start_permanent: Mix.env() == :prod,
       deps: deps(),
       aliases: aliases(),
       description: @description,
       package: package(),
-      name: "Atelier.Web"
+      docs: docs(),
+      name: "Atelier.Web",
+      source_url: @source_url
     ]
   end
 
@@ -30,21 +29,27 @@ defmodule AtelierWeb.MixProject do
     [extra_applications: [:logger]]
   end
 
-  # The database, the seed and the stub tools these screens are tested against
-  # belong to `atelier`, which compiles them into its own build in the test
-  # environment — so this suite gets them from the dependency rather than
-  # compiling a second copy. Two copies of a seed drift, and the drift shows up
-  # as a screen test that passes against data no host has.
+  def cli do
+    [preferred_envs: [precommit: :test, docs: :dev]]
+  end
+
+  # The endpoint, the router and the repo this suite is served through. The
+  # seed and the stub tools are `atelier`'s and arrive compiled, in
+  # `lib/atelier/test/` — one seed, from the dependency, because two copies of
+  # a seed drift and the drift shows up as a screen test that passes against
+  # data no host has.
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_env), do: ["lib"]
 
   defp aliases do
     [
+      setup: ["deps.get", "ecto.create --quiet -r Atelier.TestRepo"],
       test: [
         "ecto.create --quiet -r Atelier.TestRepo",
         "ecto.migrate --quiet -r Atelier.TestRepo",
         "test"
-      ]
+      ],
+      precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]
     ]
   end
 
@@ -56,7 +61,7 @@ defmodule AtelierWeb.MixProject do
   # `atelier` and never sees any of this.
   defp deps do
     [
-      {:atelier, in_umbrella: true},
+      sibling(:atelier),
       {:phoenix, "~> 1.7"},
       {:phoenix_live_view, "~> 1.0"},
 
@@ -68,15 +73,68 @@ defmodule AtelierWeb.MixProject do
 
       # The screens run agents through a runtime; the shipped one is the
       # adapter, and the suite needs a real one to exercise a run end to end.
-      {:atelier_sagents, in_umbrella: true, only: :test}
+      sibling(:atelier_sagents, only: :test),
+      {:ex_doc, "~> 0.34", only: :dev, runtime: false}
     ]
   end
+
+  # The packages of this library depend on each other, and they are separate
+  # repositories now, so a sibling has to be named rather than inherited.
+  #
+  # Three forms, one variable:
+  #
+  #   ATELIER_DEPS=hex    a version requirement — the only form Hex publishes,
+  #                       and what `mix hex.publish` has to be run with
+  #   ATELIER_DEPS=path   the checkout beside this one, for working on two
+  #                       packages at once
+  #   unset               git, which is what works before the first release
+  #
+  # The umbrella could not be published at all: Hex drops a sibling from the
+  # tarball with a notice rather than an error, so `atelier` would have shipped
+  # without `atelier_spec` and failed at the consumer's compile. That is the
+  # problem this split exists to solve, and `ATELIER_DEPS=hex mix hex.build` is
+  # what shows it is solved — the sibling appears under the package's
+  # dependencies instead of under the excluded list.
+  defp sibling(app, opts \\ []) do
+    case System.get_env("ATELIER_DEPS") do
+      "hex" -> {app, "~> #{@version}", opts}
+      "path" -> {app, [path: "../#{app}", override: true] ++ opts}
+      _ -> {app, [github: "rlchandler/#{app}", override: true] ++ opts}
+    end
+  end
+
+  # `override: true` matters more here than anywhere else in the set: this
+  # package reaches `atelier` directly and again through `atelier_sagents`, and
+  # without it Mix refuses a diamond whose two arms name the same dependency in
+  # different ways. A Hex requirement needs no override — two requirements for
+  # one package is what Hex's resolver is for.
 
   defp package do
     [
       licenses: ["Apache-2.0"],
-      links: %{"GitHub" => "https://github.com/example/atelier"},
-      files: ~w(lib mix.exs LICENSE)
+      links: %{"GitHub" => @source_url},
+      files: ~w(lib mix.exs README.md LICENSE)
     ]
   end
+
+  # One name, because one name is the whole public surface: a host writes
+  # `use Atelier.Router` in its own router and gets the screens. Everything else
+  # here is a LiveView, and a LiveView is not something a host calls.
+  defp docs do
+    groups = groups_for_modules()
+    published = Enum.flat_map(groups, fn {_group, modules} -> modules end)
+
+    [
+      main: "readme",
+      extras: ["README.md"],
+      output: if(internal_docs?(), do: "doc/internal", else: "doc"),
+      filter_modules: fn module, _metadata -> internal_docs?() or module in published end,
+      groups_for_modules: groups
+    ]
+  end
+
+  @doc false
+  def groups_for_modules, do: [{"Installing it", [Atelier.Router]}]
+
+  defp internal_docs?, do: System.get_env("ATELIER_INTERNAL_DOCS") == "1"
 end
