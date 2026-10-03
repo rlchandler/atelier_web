@@ -62,6 +62,7 @@ defmodule Atelier.Web.Files do
       </p>
       <p class="ab-file-meta">
         <span :if={@file.state == :on_disk} class="ab-pill ok">on disk</span>
+        <span :if={@file.state == :uploaded} class="ab-pill ok">uploaded by the runner</span>
         <span :if={@file.state == :missing} class="ab-pill warn">not on disk</span>
         <span :if={@file.state == :denied} class="ab-pill warn">not readable from here</span>
         <span :if={@file.state == :unreadable} class="ab-pill err">could not be read</span>
@@ -72,10 +73,10 @@ defmodule Atelier.Web.Files do
         <span :if={@file.binary?} class="ab-pill mute">binary</span>
       </p>
 
-      <p :if={@file.state != :on_disk and @file.content} class="ab-desc">
+      <p :if={@file.state not in [:on_disk, :uploaded] and @file.content} class="ab-desc">
         {fallback_note(@file)} This is what the tool was asked to write.
       </p>
-      <p :if={@file.state != :on_disk and is_nil(@file.content)} class="ab-empty">
+      <p :if={@file.state not in [:on_disk, :uploaded] and is_nil(@file.content)} class="ab-empty">
         {fallback_note(@file)} Nothing was captured of what the tool wrote, either.
       </p>
       <p :if={@file.reason} class="ab-mono ab-desc">{@file.reason}</p>

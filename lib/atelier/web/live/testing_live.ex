@@ -512,7 +512,10 @@ defmodule Atelier.Web.TestingLive do
         run -> RunsView.captured_in_run(run, path, index(params["turn"]), index(params["call"]))
       end
 
-    {:noreply, assign(socket, file: Atelier.Files.open(path, captured))}
+    # The disk first; then what a runner uploaded for this run; then what the
+    # call asked for.
+    scope = [run_id: socket.assigns.transcript && socket.assigns.transcript.id]
+    {:noreply, assign(socket, file: Atelier.Blobs.open(path, captured, scope))}
   end
 
   def handle_event("close_file", _params, socket), do: {:noreply, assign(socket, file: nil)}
