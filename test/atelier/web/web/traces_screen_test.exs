@@ -395,6 +395,27 @@ defmodule Atelier.TracesScreenTest do
       assert html =~ ~s|resource &quot;a&quot; &quot;b&quot; {}|
     end
 
+    test "shows what a runner uploaded when this disk has nothing", %{
+      conn: conn,
+      trace: trace,
+      path: path
+    } do
+      # A runner in a sandbox wrote the file to its own disk and uploaded it.
+      {:ok, _file} =
+        Atelier.Blobs.store(path, "resource \"a\" \"b\" { uploaded = true }", %{
+          trace_id: trace.id,
+          runner: "build_pool"
+        })
+
+      {:ok, live, _html} = live(conn, "/atelier/agents/conversation/traces/#{trace.id}")
+      html = live |> element("button", "View main.tf") |> render_click()
+
+      assert html =~ "uploaded by the runner"
+      assert html =~ "uploaded = true"
+      assert html =~ "differs from what this call wrote"
+      refute html =~ "not on disk"
+    end
+
     test "refuses a path outside where tools write", %{conn: conn, trace: trace} do
       {:ok, live, _html} = live(conn, "/atelier/agents/conversation/traces/#{trace.id}")
 

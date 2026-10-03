@@ -53,10 +53,16 @@ defmodule Atelier.Web.ToolCatalogLive do
     action = socket.assigns.live_action
     prefix = Paths.prefix(Map.fetch!(session, "atelier_path"), depth(action))
 
+    actor = Atelier.Web.Router.actor_from_session(session)
+
     socket =
       socket
       |> assign(
         prefix: prefix,
+        # Assigned rather than read inline where the assistant needed it: this
+        # screen writes tool contracts, and a contract is what the publish gate
+        # checks a definition's tools against. It never asked who was writing.
+        actor: actor,
         page_title: title(action, params["tool_name"]),
         flash_note: nil,
         cases: [],
@@ -73,12 +79,7 @@ defmodule Atelier.Web.ToolCatalogLive do
 
     {:ok,
      if(action in [:new, :edit],
-       do:
-         Atelier.Web.Assistant.attach(
-           socket,
-           Atelier.Assistant.Surfaces.Contract,
-           Atelier.Web.Router.actor_from_session(session)
-         ),
+       do: Atelier.Web.Assistant.attach(socket, Atelier.Assistant.Surfaces.Contract, actor),
        else: socket
      )}
   end
@@ -248,12 +249,15 @@ defmodule Atelier.Web.ToolCatalogLive do
       changelog: params["changelog"]
     }
 
-    case Tools.upsert(attrs) do
+    case Tools.upsert(attrs, socket.assigns.actor) do
       {:ok, contract} ->
         {:noreply,
          socket
          |> put_flash(:info, note_for(contract))
          |> push_navigate(to: Paths.tool(socket.assigns.prefix, contract.name))}
+
+      {:error, :forbidden} ->
+        {:noreply, assign(socket, flash_note: "You do not have permission to write a contract.")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, flash_note: Atelier.Errors.sentence(changeset))}

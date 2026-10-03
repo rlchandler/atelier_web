@@ -172,7 +172,10 @@ defmodule Atelier.Web.TraceShowLive do
           nil
       end
 
-    {:noreply, assign(socket, file: Files.open(path, captured))}
+    # The disk first; then what a runner in a sandbox uploaded from its own
+    # disk for this trace; then what the call asked for.
+    scope = [trace_id: socket.assigns[:trace] && socket.assigns.trace.id]
+    {:noreply, assign(socket, file: Atelier.Blobs.open(path, captured, scope))}
   end
 
   def handle_event("close_file", _params, socket), do: {:noreply, assign(socket, file: nil)}

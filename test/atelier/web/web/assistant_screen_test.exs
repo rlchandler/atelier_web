@@ -121,11 +121,14 @@ defmodule Atelier.AssistantScreenTest do
     agent = Atelier.agent("conversation")
 
     {:ok, _fixture} =
-      Atelier.create_fixture(%{
-        agent_id: agent.id,
-        name: "deploys",
-        input: %{"messages" => [%{"role" => "user", "content" => "how?"}]}
-      })
+      Atelier.create_fixture(
+        %{
+          agent_id: agent.id,
+          name: "deploys",
+          input: %{"messages" => [%{"role" => "user", "content" => "how?"}]}
+        },
+        Atelier.Test.author()
+      )
 
     script(fn _definition, _input, opts ->
       bad =

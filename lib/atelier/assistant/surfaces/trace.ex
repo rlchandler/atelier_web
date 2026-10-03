@@ -93,11 +93,12 @@ defmodule Atelier.Assistant.Surfaces.Trace do
 
     with %{} <- agent || {:error, "this trace is not from an agent in this database"},
          %{type: "llm_interaction"} = event <- event(env, seq) || {:error, "no event ##{seq}"},
-         {:ok, fixture} <- Atelier.Fixtures.from_trace(trace, event) do
+         {:ok, fixture} <- Atelier.Fixtures.from_trace(trace, event, env[:actor]) do
       {:ok, "kept turn #{seq} as the fixture #{fixture.name}; opening the editor on it",
        navigate: Paths.draft_with_fixture(env.assigns[:prefix], agent.key, fixture.id)}
     else
       %{} -> {:error, "event ##{seq} is not a model turn"}
+      {:error, :forbidden} -> {:error, "keeping a turn as a fixture needs the draft permission"}
       {:error, why} -> {:error, inspect(why)}
     end
   end

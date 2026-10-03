@@ -26,6 +26,28 @@ The screens need an endpoint, a `:live_socket_js` path pointing at your own
 LiveView bundle, and the control plane configured. See the
 [install steps](https://github.com/rlchandler/atelier#install).
 
+## The runner API
+
+The second thing a host can mount: the API a runner with no database calls
+instead of one — `atelier_runner` configured with `Atelier.Store.HTTP`, in a
+Fly sprite or any sandbox that cannot reach Postgres.
+
+```elixir
+scope "/" do
+  atelier_runner_api "/atelier/api/runner"
+end
+```
+
+```elixir
+config :atelier, runner_keys: [build_pool: System.get_env("ATELIER_RUNNER_KEY")]
+```
+
+Outside any browser pipeline: a runner authenticates with its own key, and the
+API answers 404 to everything until one is configured. Every endpoint is a thin
+coat over `Atelier.Store.Ecto`, so a runner across a network gets the
+database's answers. See
+[`docs/remote-runner.md`](https://github.com/rlchandler/atelier/blob/main/docs/remote-runner.md).
+
 ## Install
 
 ```elixir

@@ -40,6 +40,11 @@ defmodule Atelier.Web.TestingLive do
 
   @page 20
 
+  # This screen writes fixtures, cases and run ratings, and for a long time it
+  # wrote them without asking who was asking. The contexts refuse now; this is
+  # what the person sees when they do.
+  @forbidden "You do not have permission to change the test library."
+
   @impl true
   def mount(params, session, socket) do
     action = socket.assigns.live_action
@@ -333,9 +338,12 @@ defmodule Atelier.Web.TestingLive do
         {:noreply, socket}
 
       fixture ->
-        case Fixtures.delete(fixture) do
+        case Fixtures.delete(fixture, socket.assigns.actor) do
           {:ok, _} ->
             {:noreply, socket |> load() |> assign(flash_note: "Deleted #{fixture.name}.")}
+
+          {:error, :forbidden} ->
+            {:noreply, assign(socket, flash_note: @forbidden)}
 
           {:error, {:in_use, cases}} ->
             {:noreply, assign(socket, deleting: %{fixture: fixture, cases: cases})}
@@ -349,13 +357,16 @@ defmodule Atelier.Web.TestingLive do
   def handle_event("confirm_delete_fixture", _params, socket) do
     %{fixture: fixture} = socket.assigns.deleting
 
-    case Fixtures.delete(fixture, retire_cases: "fixture deleted") do
+    case Fixtures.delete(fixture, socket.assigns.actor, retire_cases: "fixture deleted") do
       {:ok, _} ->
         {:noreply,
          socket
          |> assign(deleting: nil)
          |> load()
          |> assign(flash_note: "Deleted #{fixture.name} and retired the cases that used it.")}
+
+      {:error, :forbidden} ->
+        {:noreply, assign(socket, deleting: nil, flash_note: @forbidden)}
 
       {:error, reason} ->
         {:noreply,
@@ -411,7 +422,7 @@ defmodule Atelier.Web.TestingLive do
 
   def handle_event("retire_case", %{"case_id" => id, "reason" => reason}, socket) do
     with %{} = test_case <- Tests.get(id),
-         {:ok, _} <- Tests.retire(test_case, String.trim(reason)) do
+         {:ok, _} <- Tests.retire(test_case, String.trim(reason), socket.assigns.actor) do
       {:noreply,
        socket
        |> assign(retiring: nil)
@@ -424,7 +435,7 @@ defmodule Atelier.Web.TestingLive do
 
   def handle_event("quarantine_case", %{"case_id" => id, "reason" => reason}, socket) do
     with %{} = test_case <- Tests.get(id),
-         {:ok, _} <- Tests.quarantine(test_case, String.trim(reason)) do
+         {:ok, _} <- Tests.quarantine(test_case, String.trim(reason), socket.assigns.actor) do
       {:noreply,
        socket
        |> assign(quarantining: nil)
@@ -439,7 +450,7 @@ defmodule Atelier.Web.TestingLive do
 
   def handle_event("release_case", %{"id" => id}, socket) do
     with %{} = test_case <- Tests.get(id),
-         {:ok, _} <- Tests.Quarantine.release(test_case) do
+         {:ok, _} <- Tests.Quarantine.release(test_case, socket.assigns.actor) do
       {:noreply, socket |> load() |> assign(flash_note: "Released #{test_case.name}.")}
     else
       _ -> {:noreply, assign(socket, flash_note: "Could not release that case.")}
@@ -501,7 +512,10 @@ defmodule Atelier.Web.TestingLive do
         run -> RunsView.captured_in_run(run, path, index(params["turn"]), index(params["call"]))
       end
 
-    {:noreply, assign(socket, file: Atelier.Files.open(path, captured))}
+    # The disk first; then what a runner uploaded for this run; then what the
+    # call asked for.
+    scope = [run_id: socket.assigns.transcript && socket.assigns.transcript.id]
+    {:noreply, assign(socket, file: Atelier.Blobs.open(path, captured, scope))}
   end
 
   def handle_event("close_file", _params, socket), do: {:noreply, assign(socket, file: nil)}
@@ -527,8 +541,12 @@ defmodule Atelier.Web.TestingLive do
   end
 
   def handle_event("rate", %{"run_id" => id, "rating" => rating}, socket) do
-    {:ok, _run} = id |> Runs.get() |> Runs.review(%{rating: String.to_integer(rating)})
-    {:noreply, load_runs(socket)}
+    attrs = %{rating: String.to_integer(rating)}
+
+    case id |> Runs.get() |> Runs.review(attrs, socket.assigns.actor) do
+      {:ok, _run} -> {:noreply, load_runs(socket)}
+      {:error, :forbidden} -> {:noreply, assign(socket, flash_note: @forbidden)}
+    end
   end
 
   # Two at a time. A comparison of three things is three comparisons, and a
@@ -686,17 +704,18 @@ defmodule Atelier.Web.TestingLive do
   defp fixture_tools(socket),
     do: FixtureForm.tools(socket.assigns[:definition], socket.assigns[:catalog] || [])
 
-  defp save_fixture(%{assigns: %{editing: %Atelier.Schema.Fixture{} = fixture}}, attrs),
-    do: Fixtures.update(fixture, attrs)
+  defp save_fixture(%{assigns: %{editing: %Atelier.Schema.Fixture{}}} = socket, attrs),
+    do: Fixtures.update(socket.assigns.editing, attrs, socket.assigns.actor)
 
-  defp save_fixture(socket, attrs), do: Fixtures.create(socket.assigns.subject, attrs)
+  defp save_fixture(socket, attrs),
+    do: Fixtures.create(socket.assigns.subject, attrs, socket.assigns.actor)
 
-  defp save_case(%{assigns: %{editing: %Atelier.Schema.TestCase{} = test_case}}, attrs),
-    do: Tests.update(test_case, attrs)
+  defp save_case(%{assigns: %{editing: %Atelier.Schema.TestCase{}}} = socket, attrs),
+    do: Tests.update(socket.assigns.editing, attrs, socket.assigns.actor)
 
   defp save_case(socket, attrs) do
     attrs = if socket.assigns.from_run, do: Map.put(attrs, "origin", "promoted"), else: attrs
-    Tests.create(socket.assigns.subject, attrs)
+    Tests.create(socket.assigns.subject, attrs, socket.assigns.actor)
   end
 
   defp open_run(socket, opts) do
