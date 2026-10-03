@@ -26,7 +26,11 @@ defmodule Atelier.Router do
       want that; nothing on it can reach production, but a route nobody needs is
       still a route.
 
-  Both expand **inside** your router rather than behind a `forward`, so your
+    * `atelier_runner_api/1` — the runner API, for a runner in a sandbox with
+      no database (`atelier_runner` with `Atelier.Store.HTTP`). Authenticated
+      by its own keys, closed until one is configured.
+
+  They expand **inside** your router rather than behind a `forward`, so your
   pipelines apply, `live_session` works, and the LiveView socket connects the way
   it does for every other page in your application.
 
@@ -42,7 +46,7 @@ defmodule Atelier.Router do
   defmacro __using__(_opts) do
     quote do
       import Atelier.Web.Router,
-        only: [atelier: 1, atelier: 2, atelier_transfer: 1]
+        only: [atelier: 1, atelier: 2, atelier_transfer: 1, atelier_runner_api: 1]
     end
   end
 end

@@ -162,6 +162,24 @@ defmodule Atelier.Web.Router do
   end
 
   @doc """
+  The runner API, for runners that have no database of their own.
+
+      scope "/atelier" do
+        atelier_runner_api "/api/runner"
+      end
+
+  A runner configured with `Atelier.Store.HTTP` and this URL reads and writes
+  through it. Authenticated by `config :atelier, runner_keys:` and nothing else
+  — mount it outside any pipeline that expects a browser session — and closed
+  (every path a 404) until a key is configured. See `Atelier.Web.RunnerAPI`.
+  """
+  defmacro atelier_runner_api(path) do
+    quote bind_quoted: [path: path] do
+      forward(path, Atelier.Web.RunnerAPI)
+    end
+  end
+
+  @doc """
   Mount the environment-transfer API.
 
       scope "/api" do
