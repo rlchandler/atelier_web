@@ -265,10 +265,13 @@ defmodule Atelier.TracesScreenTest do
         }
       })
 
-      :ok =
-        Atelier.TestRepo.query!("UPDATE atelier_traces SET dropped_count = 5 WHERE id = $1", [
-          Ecto.UUID.dump!(trace.id)
-        ]) && :ok
+      import Ecto.Query, only: [from: 2]
+
+      {1, _} =
+        Atelier.TestRepo.update_all(
+          from(t in Atelier.Schema.Trace, where: t.id == ^trace.id),
+          set: [dropped_count: 5]
+        )
 
       {:ok, _live, html} = live(conn, "/atelier/agents/conversation/traces/#{trace.id}")
 

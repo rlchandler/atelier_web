@@ -10,4 +10,8 @@ Application.put_env(:atelier, :runtime, Atelier.Runtime.Sagents)
 
 Ecto.Adapters.SQL.Sandbox.mode(Atelier.TestRepo, :manual)
 
-ExUnit.start()
+# What is about one database in particular is tagged with it and skipped on the
+# other (`ATELIER_DB`).
+other_database = if System.get_env("ATELIER_DB") == "sqlite", do: :postgres, else: :sqlite
+
+ExUnit.start(exclude: [other_database])
