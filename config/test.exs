@@ -88,6 +88,14 @@ config :atelier,
   endpoint: Atelier.TestEndpoint,
   live_socket_js: "/assets/js/app.js"
 
+config :atelier, Atelier.RunnerSocketEndpoint,
+  url: [host: "localhost"],
+  adapter: Bandit.PhoenixAdapter,
+  http: [ip: {127, 0, 0, 1}, port: 0],
+  secret_key_base: "atelier-test-only-secret-key-base-that-is-at-least-64-bytes-long-ok",
+  pubsub_server: Atelier.TestPubSub,
+  server: true
+
 config :phoenix, :plug_init_mode, :runtime
 
 if File.exists?(Path.expand("test_local.exs", __DIR__)), do: import_config("test_local.exs")

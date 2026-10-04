@@ -25,10 +25,13 @@ defmodule Atelier.Web.Testing.RunModal do
 
   import Atelier.Web.Layouts, only: [modal: 1]
 
+  require Phoenix.LiveView
+
   alias Atelier.Runs
   alias Atelier.Runtime
   alias Atelier.Subject
   alias Atelier.Tests.Runner
+  alias Atelier.Web.LiveStream
   alias Atelier.Web.Testing.RunsView
   alias Atelier.Web.Testing.Stubs
   alias Atelier.Web.Testing.Targets
@@ -44,7 +47,9 @@ defmodule Atelier.Web.Testing.RunModal do
   def open(socket, opts) do
     targets = Keyword.get(opts, :targets, [])
 
-    Phoenix.Component.assign(socket,
+    socket
+    |> attach_hooks()
+    |> Phoenix.Component.assign(
       rt: %{
         tab: Keyword.get(opts, :tab, :cases),
         targets: targets,
@@ -55,13 +60,82 @@ defmodule Atelier.Web.Testing.RunModal do
         stubs: %{},
         result: nil,
         note: nil,
+        # While a fixture run is going: the stream it is on, as it arrives.
+        live: nil,
+        running?: false,
         after_run: Keyword.get(opts, :after_run)
       }
     )
   end
 
   @doc "Close it."
-  def close(socket), do: Phoenix.Component.assign(socket, rt: nil)
+  def close(socket) do
+    case socket.assigns[:rt] do
+      %{live: %{stream: stream}} -> Atelier.Stream.unsubscribe(stream)
+      _ -> :ok
+    end
+
+    Phoenix.Component.assign(socket, rt: nil)
+  end
+
+  # A fixture run happens off the LiveView's process, so the page can show its
+  # stream while it runs; the dialog handles both the stream and the result
+  # itself, through hooks, so none of the six screens it opens on needs a
+  # `handle_info` or `handle_async` of its own for it.
+  defp attach_hooks(%{assigns: %{rt_hooked?: true}} = socket), do: socket
+
+  defp attach_hooks(socket) do
+    socket
+    |> Phoenix.LiveView.attach_hook(:rt_stream, :handle_info, &stream_hook/2)
+    |> Phoenix.LiveView.attach_hook(:rt_async, :handle_async, &async_hook/3)
+    |> Phoenix.Component.assign(rt_hooked?: true)
+  end
+
+  defp stream_hook(
+         {:atelier_stream, stream, event},
+         %{assigns: %{rt: %{live: %{stream: stream} = live}}} = socket
+       ) do
+    case LiveStream.apply(live, event) do
+      {:open, live} -> {:halt, put(socket, %{live: live})}
+      {:closed, live} -> {:halt, put(socket, %{live: live})}
+    end
+  end
+
+  defp stream_hook(_message, socket), do: {:cont, socket}
+
+  defp async_hook(:rt_run, result, socket) do
+    socket =
+      case socket.assigns.rt do
+        %{live: %{stream: stream}} ->
+          Atelier.Stream.unsubscribe(stream)
+          put(socket, %{live: nil, running?: false})
+
+        nil ->
+          socket
+
+        _ ->
+          put(socket, %{running?: false})
+      end
+
+    case {socket.assigns.rt, result} do
+      {nil, _} ->
+        {:halt, socket}
+
+      {_, {:ok, {:ok, run}}} ->
+        {:halt, ran(socket, {:run, run}, "Run #{run.seq} recorded — #{run.status}.")}
+
+      {_, {:ok, {:error, reason}}} when is_binary(reason) ->
+        {:halt, put(socket, %{note: reason})}
+
+      {_, {:ok, {:error, reason}}} ->
+        {:halt, put(socket, %{note: "Could not run: #{inspect(reason)}"})}
+
+      {_, {:exit, reason}} ->
+        {:halt, put(socket, %{note: "The run stopped: #{inspect(reason)}"})}
+    end
+  end
+
+  defp async_hook(_name, _result, socket), do: {:cont, socket}
 
   defp default_mode(%Subject{kind: :tool}), do: :schema
   defp default_mode(_), do: :replay
@@ -154,49 +228,51 @@ defmodule Atelier.Web.Testing.RunModal do
     end
   end
 
+  # Off the LiveView's process, streaming: the dialog shows the reply as it is
+  # written, and the run's result when it lands (`async_hook/3`). A tool has
+  # nothing to stream, so its stream is nil and it simply runs.
   defp run(socket, %{tab: :fixture} = rt, target) do
     subject = socket.assigns.subject
     fixture = Atelier.Fixtures.get(rt.fixture_id)
+    stubs = Stubs.decode(rt.stubs)
+    actor = socket.assigns[:actor]
+    mode = rt.mode
+    stream = if subject.kind == :tool, do: nil, else: "builder-" <> Ecto.UUID.generate()
 
-    case run_fixture(
-           subject,
-           target,
-           fixture,
-           rt.mode,
-           Stubs.decode(rt.stubs),
-           socket.assigns[:actor]
-         ) do
-      {:ok, run} ->
-        {:noreply, ran(socket, {:run, run}, "Run #{run.seq} recorded — #{run.status}.")}
+    if stream, do: Atelier.Stream.subscribe(stream)
 
-      {:error, reason} when is_binary(reason) ->
-        {:noreply, put(socket, %{note: reason})}
+    socket =
+      socket
+      |> put(%{running?: true, result: nil, note: nil, live: stream && LiveStream.new(stream)})
+      |> Phoenix.LiveView.start_async(:rt_run, fn ->
+        run_fixture(subject, target, fixture, mode, stubs, actor, stream)
+      end)
 
-      {:error, reason} ->
-        {:noreply, put(socket, %{note: "Could not run: #{inspect(reason)}"})}
-    end
+    {:noreply, socket}
   end
 
-  defp run_fixture(%Subject{kind: :tool}, target, fixture, mode, _stubs, _actor) do
+  defp run_fixture(%Subject{kind: :tool}, target, fixture, mode, _stubs, _actor, _stream) do
     Atelier.Tools.Invocation.run_fixture(fixture, target, mode: mode)
   end
 
-  defp run_fixture(%Subject{kind: :composition}, target, fixture, mode, stubs, actor) do
+  defp run_fixture(%Subject{kind: :composition}, target, fixture, mode, stubs, actor, stream) do
     Atelier.Engine.run(target.definition, fixture,
       mode: mode,
       tool_stubs: stubs,
       target: target.target,
-      actor: actor
+      actor: actor,
+      stream: stream
     )
   end
 
-  defp run_fixture(subject, target, fixture, mode, stubs, actor) do
+  defp run_fixture(subject, target, fixture, mode, stubs, actor, stream) do
     Runs.run(subject, target.definition, fixture,
       mode: mode,
       tool_stubs: stubs,
       version_id: target.version_id,
       target: target.target,
-      actor: actor
+      actor: actor,
+      stream: stream
     )
   end
 
@@ -211,6 +287,13 @@ defmodule Atelier.Web.Testing.RunModal do
 
   defp put(socket, changes),
     do: Phoenix.Component.assign(socket, rt: Map.merge(socket.assigns.rt, changes))
+
+  # Every node something has streamed for, a plain run's `nil` first.
+  defp live_nodes(live) do
+    (Map.keys(live.text) ++ Map.keys(live.tools))
+    |> Enum.uniq()
+    |> Enum.sort_by(&(&1 || ""))
+  end
 
   defp blank_to_nil(""), do: nil
   defp blank_to_nil(value), do: value
@@ -402,12 +485,20 @@ defmodule Atelier.Web.Testing.RunModal do
         <p :if={@rt.note} class="ab-desc"><strong>{@rt.note}</strong></p>
 
         <div class="ab-row" style="margin-top:.6rem">
-          <button type="submit" class="ab-primary">
-            {if @rt.tab == :cases, do: "Run test suite", else: "Run fixture"}
+          <button type="submit" class="ab-primary" disabled={@rt.running?}>
+            {cond do
+              @rt.running? -> "Running…"
+              @rt.tab == :cases -> "Run test suite"
+              true -> "Run fixture"
+            end}
           </button>
           <a :if={@runs_href} href={@runs_href}>See All Runs</a>
         </div>
       </form>
+
+      <div :if={@rt.live} class="ab-var" style="margin-top:.8rem">
+        <LiveStream.live :for={node <- live_nodes(@rt.live)} live={@rt.live} node={node} />
+      </div>
 
       <div :if={@rt.result} class="ab-var" style="margin-top:.8rem">
         <%= case @rt.result do %>

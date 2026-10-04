@@ -48,6 +48,20 @@ coat over `Atelier.Store.Ecto`, so a runner across a network gets the
 database's answers. See
 [`docs/remote-runner.md`](https://github.com/rlchandler/atelier/blob/main/docs/remote-runner.md).
 
+## The runner socket
+
+For runners that stream what their agents do over a channel rather than the
+runner API — mounted in the host's **endpoint**:
+
+```elixir
+socket "/atelier/runner_socket", Atelier.Web.RunnerSocket,
+  websocket: [connect_info: [:x_headers]], longpoll: false
+```
+
+Same keys as the runner API; every event is re-broadcast on the host's PubSub
+under its stream's topic, where `Atelier.Stream.subscribe/1` hears it. The
+builder's trace, composition-run and run-dialog views show a live run's stream.
+
 ## Install
 
 ```elixir

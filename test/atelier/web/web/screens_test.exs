@@ -55,10 +55,16 @@ defmodule Atelier.Web.ScreensTest do
   end
 
   # Running a fixture is a dialog now: pick it, pick the mode, run. The default
-  # target is the open draft when there is one, else the live version.
+  # target is the open draft when there is one, else the live version. The run
+  # happens off the LiveView's process, so the page can show it streaming;
+  # `render_async/1` waits for it to land.
   defp run_first_fixture(view) do
     view |> element("button[phx-click=run_fixture]") |> render_click()
-    view |> form("form[phx-submit=rt_run]") |> render_submit()
+
+    view
+    |> form("form[phx-submit=rt_run]")
+    |> render_submit()
+    |> then(fn _ -> render_async(view) end)
   end
 
   describe "the index" do
@@ -400,7 +406,12 @@ defmodule Atelier.Web.ScreensTest do
       assert html =~ "Replay"
       refute html =~ ~s|name="run_mode"|
 
-      html = view |> form("form[phx-submit=rt_run]") |> render_submit()
+      html =
+        view
+        |> form("form[phx-submit=rt_run]")
+        |> render_submit()
+        |> then(fn _ -> render_async(view) end)
+
       assert html =~ "Run 1 recorded"
       assert html =~ "stub response"
 
@@ -423,7 +434,12 @@ defmodule Atelier.Web.ScreensTest do
       # Against the working copy, which is the saved draft until it is edited.
       assert html =~ ~s|<span class="ab-mono">draft</span>|
 
-      html = view |> form("form[phx-submit=rt_run]") |> render_submit()
+      html =
+        view
+        |> form("form[phx-submit=rt_run]")
+        |> render_submit()
+        |> then(fn _ -> render_async(view) end)
+
       assert html =~ "Run 2 recorded"
 
       # The runs screen, filtered by the fixture: the baseline first, the
@@ -504,6 +520,7 @@ defmodule Atelier.Web.ScreensTest do
           "mode" => "stubbed",
           "stubs" => %{"run_infracost" => ~s({"monthly": 400})}
         })
+        |> then(fn _ -> render_async(view) end)
 
       assert html =~ "Run 1 recorded"
       assert [%{mode: "stubbed"}] = Atelier.runs(agent.id)
@@ -923,7 +940,12 @@ defmodule Atelier.Web.ScreensTest do
       # Run through the same dialog an agent's cases use.
       {:ok, view, _html} = live(conn, "/atelier/agents/tools/code_scan/cases")
       view |> element("button[phx-click=run_all]") |> render_click()
-      html = view |> form("form[phx-submit=rt_run]") |> render_submit()
+
+      html =
+        view
+        |> form("form[phx-submit=rt_run]")
+        |> render_submit()
+        |> then(fn _ -> render_async(view) end)
 
       assert html =~ "1/1 passed"
       assert html =~ "tool_schema/rejects"
@@ -954,7 +976,12 @@ defmodule Atelier.Web.ScreensTest do
       assert html =~ "Check the contract only"
       refute html =~ "tools stubbed"
 
-      html = view |> form("form[phx-submit=rt_run]", %{"mode" => "schema"}) |> render_submit()
+      html =
+        view
+        |> form("form[phx-submit=rt_run]", %{"mode" => "schema"})
+        |> render_submit()
+        |> then(fn _ -> render_async(view) end)
+
       assert html =~ "Run 1 recorded"
 
       [run] = Atelier.runs(Atelier.Subject.tool("code_scan"))
@@ -1235,14 +1262,24 @@ defmodule Atelier.Web.ScreensTest do
       {:ok, view, _html} = live(conn, "/atelier/agents/conversation/cases")
       view |> element("input[phx-value-id='#{one.id}']") |> render_click()
       view |> element("button[phx-click=run_selected]") |> render_click()
-      html = view |> form("form[phx-submit=rt_run]") |> render_submit()
+
+      html =
+        view
+        |> form("form[phx-submit=rt_run]")
+        |> render_submit()
+        |> then(fn _ -> render_async(view) end)
 
       assert html =~ "1/1 passed"
       assert html =~ "partial"
 
       view |> element("button[phx-click=rt_close]", "Close") |> render_click()
       view |> element("button[phx-click=run_all]") |> render_click()
-      html = view |> form("form[phx-submit=rt_run]") |> render_submit()
+
+      html =
+        view
+        |> form("form[phx-submit=rt_run]")
+        |> render_submit()
+        |> then(fn _ -> render_async(view) end)
 
       assert html =~ "2/2 passed"
 
@@ -1320,7 +1357,11 @@ defmodule Atelier.Web.ScreensTest do
       # Against the working copy on the page, which is what you came to ask about.
       assert html =~ "draft"
 
-      html = view |> form("form[phx-submit=rt_run]") |> render_submit()
+      html =
+        view
+        |> form("form[phx-submit=rt_run]")
+        |> render_submit()
+        |> then(fn _ -> render_async(view) end)
 
       assert html =~ "did not contain"
       assert html =~ "0/1 passed"
@@ -1347,7 +1388,12 @@ defmodule Atelier.Web.ScreensTest do
 
       {:ok, view, _html} = live(conn, "/atelier/agents/conversation/draft")
       view |> element("button[phx-click=open_run_tests]") |> render_click()
-      html = view |> form("form[phx-submit=rt_run]") |> render_submit()
+
+      html =
+        view
+        |> form("form[phx-submit=rt_run]")
+        |> render_submit()
+        |> then(fn _ -> render_async(view) end)
 
       assert html =~ "required failing"
       assert html =~ "cannot publish"
@@ -1368,6 +1414,7 @@ defmodule Atelier.Web.ScreensTest do
         view
         |> form("form[phx-submit=rt_run]", %{"fixture_id" => fixture.id, "mode" => "replay"})
         |> render_submit()
+        |> then(fn _ -> render_async(view) end)
 
       assert html =~ "Run 1 recorded"
 
@@ -1397,12 +1444,24 @@ defmodule Atelier.Web.ScreensTest do
       {:ok, view, _html} = live(conn, "/atelier/agents/conversation")
       html = view |> element("button[phx-click=open_run_tests]") |> render_click()
       assert html =~ "v1"
-      html = view |> form("form[phx-submit=rt_run]") |> render_submit()
+
+      html =
+        view
+        |> form("form[phx-submit=rt_run]")
+        |> render_submit()
+        |> then(fn _ -> render_async(view) end)
+
       assert html =~ "1/1 passed"
 
       {:ok, view, _html} = live(conn, "/atelier/agents/conversation/versions/1")
       view |> element("button[phx-click=open_run_tests]") |> render_click()
-      html = view |> form("form[phx-submit=rt_run]") |> render_submit()
+
+      html =
+        view
+        |> form("form[phx-submit=rt_run]")
+        |> render_submit()
+        |> then(fn _ -> render_async(view) end)
+
       assert html =~ "1/1 passed"
 
       assert [
