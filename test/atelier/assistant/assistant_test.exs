@@ -52,14 +52,36 @@ defmodule Atelier.AssistantTest do
     end
   end
 
-  defp events(id, acc \\ []) do
+  # Every event of the turn but the streamed pieces of the reply, which
+  # `deltas/1` reads: the tests below are about what happened, and a reply
+  # arrives in as many pieces as the runtime chose to stream it in.
+  defp events(id), do: id |> all_events() |> Enum.reject(&match?({:delta, _}, &1))
+
+  defp all_events(id, acc \\ []) do
     receive do
       {:atelier_assistant, ^id, {:done}} -> Enum.reverse([{:done} | acc])
       {:atelier_assistant, ^id, {:error, _} = e} -> Enum.reverse([e | acc])
-      {:atelier_assistant, ^id, event} -> events(id, [event | acc])
+      {:atelier_assistant, ^id, event} -> all_events(id, [event | acc])
     after
       2_000 -> Enum.reverse([:timeout | acc])
     end
+  end
+
+  test "the reply streams in pieces that join to the message", ctx do
+    Atelier.Test.install_stub_runtime(content: "a reply in several words")
+    session = Atelier.assistant_session(@surfaces.draft, @ryan)
+    :ok = Atelier.assistant_subscribe(session)
+
+    Atelier.assistant_turn(session, "hello", %{assigns: draft_assigns(ctx), live: self()})
+
+    all = all_events(session.id)
+    deltas = for {:delta, text} <- all, do: text
+
+    assert length(deltas) > 1
+    assert Enum.join(deltas) == "a reply in several words"
+
+    assert {:message, "a reply in several words", _} =
+             Enum.find(all, &match?({:message, _, _}, &1))
   end
 
   test "a turn calls a tool, the edit reaches the page, and the reply arrives", ctx do

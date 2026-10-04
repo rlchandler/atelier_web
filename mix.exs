@@ -78,6 +78,8 @@ defmodule AtelierWeb.MixProject do
       {:postgrex, ">= 0.0.0", only: :test},
       {:bandit, "~> 1.0", only: :test},
       {:lazy_html, ">= 0.1.0", only: :test},
+      # A runner streams to the runner socket through it; the suite connects one.
+      {:slipstream, "~> 1.2", only: :test},
 
       # The screens run agents through a runtime; the shipped one is the
       # adapter, and the suite needs a real one to exercise a run end to end.

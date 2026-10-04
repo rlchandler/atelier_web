@@ -18,6 +18,12 @@ defmodule Atelier.TestEndpoint do
     longpoll: [connect_info: [session: @session_options]]
   )
 
+  # What a host mounts so its runners can stream to it.
+  socket("/atelier/runner_socket", Atelier.Web.RunnerSocket,
+    websocket: [connect_info: [:x_headers]],
+    longpoll: false
+  )
+
   plug(Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],
     pass: ["*/*"],
@@ -35,4 +41,18 @@ defmodule Atelier.TestErrorHTML do
   use Phoenix.Component
 
   def render(template, _assigns), do: Phoenix.Controller.status_message_from_template(template)
+end
+
+defmodule Atelier.RunnerSocketEndpoint do
+  @moduledoc """
+  An endpoint serving only the runner socket, started on a real port by the
+  suites that connect a runner to it over TCP.
+  """
+
+  use Phoenix.Endpoint, otp_app: :atelier
+
+  socket("/atelier/runner_socket", Atelier.Web.RunnerSocket,
+    websocket: [connect_info: [:x_headers]],
+    longpoll: false
+  )
 end

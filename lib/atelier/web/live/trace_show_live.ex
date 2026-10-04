@@ -29,6 +29,7 @@ defmodule Atelier.Web.TraceShowLive do
   alias Atelier.Traces.Timeline
   alias Atelier.Web.Paths
   alias Atelier.Web.Tools.Show, as: ToolView
+  alias Atelier.Web.LiveStream
   alias Atelier.Web.Traces.Show
 
   @impl true
@@ -68,11 +69,27 @@ defmodule Atelier.Web.TraceShowLive do
            page_title: "Trace · #{trace.kind}"
          )
          |> load()
+         |> listen_live()
          |> Atelier.Web.Assistant.attach(
            Atelier.Assistant.Surfaces.Trace,
            Atelier.Web.Router.actor_from_session(session)
          )}
     end
+  end
+
+  # A trace still being written, from a run that asked for a stream: listen,
+  # so the reply shows as it is written rather than a message at a time.
+  defp listen_live(socket) do
+    trace = socket.assigns.trace
+
+    stream =
+      trace.status == "running" &&
+        Enum.find_value(Traces.events(trace.id), fn
+          %{type: "trace_started", payload: %{"trace" => %{"stream" => stream}}} -> stream
+          _ -> nil
+        end)
+
+    LiveStream.listen(socket, stream || nil)
   end
 
   defp depth(:agent), do: 3
@@ -114,6 +131,18 @@ defmodule Atelier.Web.TraceShowLive do
     case Traces.get(socket.assigns.trace.id) do
       nil -> {:noreply, socket}
       trace -> {:noreply, socket |> assign(trace: trace) |> load()}
+    end
+  end
+
+  def handle_info({:atelier_stream, _stream, event}, %{assigns: %{live: live}} = socket)
+      when not is_nil(live) do
+    case LiveStream.apply(live, event) do
+      {:open, live} ->
+        {:noreply, assign(socket, live: live)}
+
+      {:closed, _live} ->
+        trace = Traces.get(socket.assigns.trace.id) || socket.assigns.trace
+        {:noreply, socket |> LiveStream.stop() |> assign(trace: trace) |> load()}
     end
   end
 
@@ -268,6 +297,7 @@ defmodule Atelier.Web.TraceShowLive do
 
       <div id="timeline">
         <Show.entry :for={entry <- @entries} entry={entry} trace={@trace} fixture?={not is_nil(@agent)} />
+        <LiveStream.live live={@live} />
         <div :if={@entries == []} class="ab-card"><p class="ab-empty">No events captured for this trace.</p></div>
       </div>
 

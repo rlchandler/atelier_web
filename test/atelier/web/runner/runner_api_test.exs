@@ -195,6 +195,21 @@ defmodule Atelier.Web.Runner.RunnerAPITest do
       refute Atelier.Blobs.find("/w/big.tf", trace_id: trace)
     end
 
+    test "stream events posted without a socket are relayed to PubSub" do
+      :ok = Atelier.Stream.subscribe("posted")
+
+      events = [
+        %{"stream" => "posted", "type" => "delta", "seq" => 0, "data" => %{"text" => "hi"}},
+        %{"stream" => "posted", "type" => "nonsense"}
+      ]
+
+      conn = call(:post, "/v1/streams/events", %{"events" => events})
+      assert %{"relayed" => 1, "refused" => 1} = json(conn)
+
+      assert_receive {:atelier_stream, "posted",
+                      %Atelier.Stream.Event{type: :delta, runner: "build_pool"}}
+    end
+
     test "an unknown path is a 404 in the API's own shape" do
       assert %{"error" => %{"code" => "not_found"}} = call(:get, "/v1/nope") |> json()
     end

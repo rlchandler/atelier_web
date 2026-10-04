@@ -44,6 +44,7 @@ defmodule Atelier.Web.RunnerAPI do
       GET   /v1/traces/:id/next_seq
       POST  /v1/traces/:id/drops
       GET   /v1/observability                              ETag
+      POST  /v1/streams/events                             stream events, when there is no socket
       PUT   /v1/files?path=&trace_id=&run_id=              raw body; 413 over the limit
       GET   /v1/suites
       GET   /v1/suites/tools
@@ -63,6 +64,7 @@ defmodule Atelier.Web.RunnerAPI do
   alias Atelier.Schema.TestRun
   alias Atelier.Store.Ecto, as: Store
   alias Atelier.Store.Wire
+  alias Atelier.Web.StreamRelay
 
   plug(:serving)
   plug(:authenticate)
@@ -234,6 +236,14 @@ defmodule Atelier.Web.RunnerAPI do
       _ ->
         error(conn, 422, "invalid", "count is a positive integer")
     end
+  end
+
+  ## Streams -------------------------------------------------------------------
+
+  # The fallback for a runner with no socket: the same batches, the same relay.
+  post "/v1/streams/events" do
+    result = StreamRelay.relay(conn.body_params["events"], conn.assigns.atelier_runner)
+    send_json(conn, 200, %{"relayed" => result.relayed, "refused" => result.refused})
   end
 
   ## Switches ------------------------------------------------------------------

@@ -28,6 +28,7 @@ defmodule Atelier.Web.CompositionTracesLive do
   alias Atelier.Schema.Run
   alias Atelier.Schema.Trace
   alias Atelier.Traces
+  alias Atelier.Web.LiveStream
   alias Atelier.Web.Paths
   alias Atelier.Web.Traces.Show
 
@@ -55,10 +56,37 @@ defmodule Atelier.Web.CompositionTracesLive do
 
     {:ok,
      case action do
-       :run -> load_run(socket, params["run_id"])
-       _ -> socket
+       :run -> socket |> load_run(params["run_id"]) |> listen_live()
+       _ -> assign(socket, live: nil)
      end}
   end
+
+  # A run still going that was started with a stream: listen, so each node's
+  # state and reply update as they happen.
+  defp listen_live(%{assigns: %{run: %Run{status: status} = run}} = socket)
+       when status in ["running", "gated"],
+       do: LiveStream.listen(socket, (run.execution || %{})["stream"])
+
+  defp listen_live(socket), do: assign(socket, live: nil)
+
+  @impl true
+  def handle_info({:atelier_stream, _stream, event}, %{assigns: %{live: live}} = socket)
+      when not is_nil(live) do
+    case LiveStream.apply(live, event) do
+      # A node changing is a change to what the page shows from the record —
+      # its status, its attempts — so the run is read again.
+      {:open, live} when event.type == :node ->
+        {:noreply, socket |> assign(live: live) |> load_run(socket.assigns.run.id)}
+
+      {:open, live} ->
+        {:noreply, assign(socket, live: live)}
+
+      {:closed, _live} ->
+        {:noreply, socket |> LiveStream.stop() |> load_run(socket.assigns.run.id)}
+    end
+  end
+
+  def handle_info(_message, socket), do: {:noreply, socket}
 
   defp put_prefix(_params, uri, socket) do
     {:cont, assign(socket, prefix: Paths.prefix_from_uri(uri, depth(socket.assigns.live_action)))}
@@ -404,6 +432,8 @@ defmodule Atelier.Web.CompositionTracesLive do
           <summary>Received — what the engine handed this node</summary>
           <pre class="ab-prompt">{node.received}</pre>
         </details>
+
+        <LiveStream.live :if={node.status != :completed} live={@live} node={node.id} />
 
         <div :if={node.answered} class="ab-var">
           <span class="ab-facet-label">Wrote</span>
