@@ -14,6 +14,9 @@ defmodule AtelierWeb.MixProject do
       compilers: [:phoenix_live_view] ++ Mix.compilers(),
       elixirc_paths: elixirc_paths(Mix.env()),
       elixirc_options: [warnings_as_errors: true],
+      # The suite runs against Postgres or SQLite (`ATELIER_DB`), and the test
+      # repo's adapter is chosen at compile time — each database its own build.
+      build_path: build_path(),
       start_permanent: Mix.env() == :prod,
       deps: deps(),
       aliases: aliases(),
@@ -38,6 +41,13 @@ defmodule AtelierWeb.MixProject do
   # `lib/atelier/test/` — one seed, from the dependency, because two copies of
   # a seed drift and the drift shows up as a screen test that passes against
   # data no host has.
+  defp build_path do
+    case System.get_env("ATELIER_DB") do
+      "sqlite" -> "_build/sqlite"
+      _ -> "_build"
+    end
+  end
+
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_env), do: ["lib"]
 
@@ -76,6 +86,7 @@ defmodule AtelierWeb.MixProject do
       # The suite serves pages the way a host does, and parses them. Neither
       # reaches a host: a host brings its own server and its own parser.
       {:postgrex, ">= 0.0.0", only: :test},
+      {:ecto_sqlite3, "~> 0.25", only: :test},
       {:bandit, "~> 1.0", only: :test},
       {:lazy_html, ">= 0.1.0", only: :test},
       # A runner streams to the runner socket through it; the suite connects one.

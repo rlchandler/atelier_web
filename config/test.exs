@@ -18,6 +18,25 @@ config :atelier, Atelier.TestRepo,
   # The migrations live with the test support, not in priv/, which ships.
   priv: "test/support/repo"
 
+# `ATELIER_DB=sqlite` runs the same suite against SQLite, configured the way
+# `docs/sqlite.md` in atelier tells a host to.
+if System.get_env("ATELIER_DB") == "sqlite" do
+  config :atelier, Atelier.TestRepo,
+    database:
+      Path.expand("../tmp/atelier_web_test#{System.get_env("MIX_TEST_PARTITION")}.db", __DIR__),
+    pool: Ecto.Adapters.SQL.Sandbox,
+    # One connection: SQLite has one writer, and a sandbox transaction holds
+    # it for the whole test, so a second connection can only ever wait on the
+    # first — and, when the previous test's owner exits mid-transaction, find
+    # the database busy.
+    pool_size: 1,
+    journal_mode: :wal,
+    busy_timeout: 5_000,
+    default_transaction_mode: :immediate,
+    custom_pragmas: [auto_vacuum: "INCREMENTAL"],
+    priv: "test/support/repo"
+end
+
 config :atelier, ecto_repos: [Atelier.TestRepo]
 
 config :atelier,
