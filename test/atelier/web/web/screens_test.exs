@@ -231,6 +231,32 @@ defmodule Atelier.Web.ScreensTest do
       refute html =~ "locked"
     end
 
+    test "says which compositions an agent is in, and the nodes that run it", %{conn: conn} do
+      key = Seed.infra_build_key("Cost Estimator")
+      {:ok, live, _html} = live(conn, "/atelier/agents/#{URI.encode(key)}")
+
+      row = "#agent-composition-#{Seed.composition_key()}"
+      assert has_element?(live, row, "Cost Estimator")
+      assert has_element?(live, row, "pins v")
+
+      assert has_element?(
+               live,
+               "#{row} a[href='/atelier/agents/compositions/#{Seed.composition_key()}']"
+             )
+
+      {:ok, _live, html} = live(conn, "/atelier/agents/conversation")
+      assert html =~ "Not in any composition."
+
+      # The list says it too, a link per composition.
+      {:ok, index, _html} = live(conn, "/atelier/agents")
+
+      assert has_element?(
+               index,
+               "a[href='/atelier/agents/compositions/#{Seed.composition_key()}']",
+               Seed.composition_key()
+             )
+    end
+
     test "says so when there is no agent under that key", %{conn: conn} do
       {:ok, _live, html} = live(conn, "/atelier/agents/not-a-real-agent")
 
