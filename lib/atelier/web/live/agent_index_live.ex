@@ -6,6 +6,9 @@ defmodule Atelier.Web.AgentIndexLive do
   of what an application's agents are made of. It is also where a new one
   starts — **New agent** opens the authoring form.
 
+  Each says which compositions it's in (live or in a draft), so an agent
+  shared by several shows before its prompt changes.
+
   An agent with no live version says so rather than being left out, because a
   list that quietly omits one would be worse than no list: it would read as
   complete.
@@ -17,6 +20,7 @@ defmodule Atelier.Web.AgentIndexLive do
 
   import Atelier.Web.Layouts
 
+  alias Atelier.Compositions
   alias Atelier.Definition
   alias Atelier.Definitions
   alias Atelier.Web.Paths
@@ -38,6 +42,8 @@ defmodule Atelier.Web.AgentIndexLive do
   end
 
   defp assign_agents(socket) do
+    in_compositions = Compositions.keys_by_agent()
+
     agents =
       Definitions.list_agents()
       |> Enum.map(fn agent ->
@@ -52,7 +58,8 @@ defmodule Atelier.Web.AgentIndexLive do
           version_count: length(versions),
           model: active && model_label(active),
           tool_count: active && tool_count(active),
-          published_at: active && active.published_at
+          published_at: active && active.published_at,
+          compositions: Map.get(in_compositions, agent.key, [])
         }
       end)
 
@@ -101,6 +108,7 @@ defmodule Atelier.Web.AgentIndexLive do
               <th>Model</th>
               <th style="width: 4rem">Tools</th>
               <th style="width: 5rem">Versions</th>
+              <th>Compositions</th>
               <th style="width: 7rem"></th>
             </tr>
           </thead>
@@ -118,6 +126,17 @@ defmodule Atelier.Web.AgentIndexLive do
               <td class="ab-mono">{agent.model || "—"}</td>
               <td class="ab-mono">{agent.tool_count || 0}</td>
               <td class="ab-mono">{agent.version_count}</td>
+              <td>
+                <span :if={agent.compositions == []} style="color: var(--ab-ink-2)">—</span>
+                <a
+                  :for={key <- agent.compositions}
+                  href={Paths.composition(@prefix, key)}
+                  class="ab-mono"
+                  style="display: block"
+                >
+                  {key}
+                </a>
+              </td>
               <%!-- One agent on its own, with the contracts it names, so
               handing somebody a single agent does not mean handing them the
               whole database. --%>

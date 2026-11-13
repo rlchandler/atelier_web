@@ -1,6 +1,8 @@
 defmodule Atelier.Web.AgentShowLive do
   @moduledoc """
-  One agent's complete resolved definition, plus its version history.
+  One agent's complete resolved definition, plus its version history, and
+  the compositions it runs in (live, or only in an open draft), each with
+  the nodes that run it and the version they pin.
 
   "Complete" is the requirement worth holding to. A page that shows the prompt
   but not the tool set, or the model but not the fallbacks, sends the reader back
@@ -14,6 +16,7 @@ defmodule Atelier.Web.AgentShowLive do
 
   import Atelier.Web.Layouts
 
+  alias Atelier.Compositions
   alias Atelier.Definition
   alias Atelier.Definitions
   alias Atelier.Fixtures
@@ -38,7 +41,7 @@ defmodule Atelier.Web.AgentShowLive do
       nil ->
         {:ok,
          socket
-         |> assign(prefix: prefix, page_title: key, agent: nil, key: key)
+         |> assign(prefix: prefix, page_title: key, agent: nil, key: key, compositions: [])
          |> assign(definition: nil, versions: [], active: nil)}
 
       agent ->
@@ -62,7 +65,8 @@ defmodule Atelier.Web.AgentShowLive do
            fixtures: Fixtures.list(agent.id),
            versions: versions,
            active: active,
-           definition: definition
+           definition: definition,
+           compositions: Compositions.using(key)
          )}
     end
   end
@@ -148,6 +152,12 @@ defmodule Atelier.Web.AgentShowLive do
         </p>
       </div>
 
+      <.compositions
+        :if={@agent && @live_action == :show}
+        compositions={@compositions}
+        prefix={@prefix}
+      />
+
       <div :if={@definition && @live_action == :show}>
         <Show.summary definition={@definition} prefix={@prefix}>
           <:meta>
@@ -207,6 +217,47 @@ defmodule Atelier.Web.AgentShowLive do
         </table>
       </div>
     </.shell>
+    """
+  end
+
+  attr :compositions, :list, required: true
+  attr :prefix, :string, required: true
+
+  # Where it runs, so a change to its prompt is made knowing what it reaches.
+  defp compositions(assigns) do
+    ~H"""
+    <div id="agent-compositions" class="ab-card">
+      <h2>Compositions</h2>
+      <p :if={@compositions == []} class="ab-empty">Not in any composition.</p>
+      <table :if={@compositions != []}>
+        <thead>
+          <tr>
+            <th>Composition</th>
+            <th>Nodes that run it</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr :for={entry <- @compositions} id={"agent-composition-#{entry.composition.key}"}>
+            <td>
+              <a href={Paths.composition(@prefix, entry.composition.key)}>
+                {entry.composition.name || entry.composition.key}
+              </a>
+              <div class="ab-mono" style="color: var(--ab-ink-2)">{entry.composition.key}</div>
+            </td>
+            <td>
+              <div :for={node <- entry.live}>
+                {node.label}
+                <span :if={node.agent_version} class="ab-pill mute">pins v{node.agent_version}</span>
+                <span :if={is_nil(node.agent_version)} class="ab-pill ok">follows live</span>
+              </div>
+              <div :for={node <- entry.draft -- entry.live}>
+                {node.label} <span class="ab-pill warn">in draft</span>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     """
   end
 
