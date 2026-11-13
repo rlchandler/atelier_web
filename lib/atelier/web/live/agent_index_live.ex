@@ -104,11 +104,11 @@ defmodule Atelier.Web.AgentIndexLive do
             to share equally it wrapped mid-token: "infra_build:co st-estimator". --%>
             <tr>
               <th style="width: 30%">Agent</th>
+              <th>Compositions</th>
               <th style="width: 5rem">Live</th>
               <th>Model</th>
               <th style="width: 4rem">Tools</th>
               <th style="width: 5rem">Versions</th>
-              <th>Compositions</th>
               <th style="width: 7rem"></th>
             </tr>
           </thead>
@@ -118,14 +118,6 @@ defmodule Atelier.Web.AgentIndexLive do
                 <a href={Paths.agent(@prefix, agent.key)}>{agent.name}</a>
                 <div class="ab-mono" style="color: var(--ab-ink-2)">{agent.key}</div>
               </td>
-              <td>
-                <span :if={agent.version} class="ab-pill ok">v{agent.version}</span>
-                <span :if={is_nil(agent.version) and agent.authored?} class="ab-pill warn">unpublished</span>
-                <span :if={is_nil(agent.version) and not agent.authored?} class="ab-pill warn">no live version</span>
-              </td>
-              <td class="ab-mono">{agent.model || "—"}</td>
-              <td class="ab-mono">{agent.tool_count || 0}</td>
-              <td class="ab-mono">{agent.version_count}</td>
               <td>
                 <span :if={agent.compositions == []} style="color: var(--ab-ink-2)">—</span>
                 <a
@@ -137,6 +129,14 @@ defmodule Atelier.Web.AgentIndexLive do
                   {key}
                 </a>
               </td>
+              <td>
+                <span :if={agent.version} class="ab-pill ok">v{agent.version}</span>
+                <span :if={is_nil(agent.version) and agent.authored?} class="ab-pill warn">unpublished</span>
+                <span :if={is_nil(agent.version) and not agent.authored?} class="ab-pill warn">no live version</span>
+              </td>
+              <td class="ab-mono">{agent.model || "—"}</td>
+              <td class="ab-mono">{agent.tool_count || 0}</td>
+              <td class="ab-mono">{agent.version_count}</td>
               <%!-- One agent on its own, with the contracts it names, so
               handing somebody a single agent does not mean handing them the
               whole database. --%>
