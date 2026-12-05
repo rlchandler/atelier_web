@@ -148,6 +148,8 @@ defmodule AtelierWeb.MixProject do
     [
       main: "readme",
       extras: ["README.md"],
+      # The README's screenshots, at the same relative path as on GitHub.
+      assets: %{"docs/images" => "docs/images"},
       output: if(internal_docs?(), do: "doc/internal", else: "doc"),
       filter_modules: fn module, _metadata -> internal_docs?() or module in published end,
       groups_for_modules: groups
