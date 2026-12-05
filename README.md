@@ -201,7 +201,7 @@ with `ATELIER_DEPS=path` and open `http://localhost:4401/atelier`.
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](LICENSE).
+Licensed under the [Apache License, Version 2.0](https://github.com/rlchandler/atelier_web/blob/main/LICENSE).
 
 Unless you explicitly state otherwise, any contribution you intentionally submit
 for inclusion in this work is licensed as above, without any additional terms or
